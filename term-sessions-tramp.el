@@ -160,11 +160,11 @@ Return one of `local' or `tramp-process'."
        'tramp-process)
       (_ (user-error "Unknown attach transport: %S" transport)))))
 
-(defun term-sessions--interactive-attach-command (name &optional command)
-  "Return local shell command for an interactive attach to NAME and COMMAND."
+(defun term-sessions--interactive-attach-command (name)
+  "Return local shell command for an interactive attach to NAME."
   (when (file-remote-p default-directory)
     (user-error "Remote interactive attaches must use TRAMP process APIs"))
-  (term-sessions--attach-command name command))
+  (term-sessions--attach-command name))
 
 (defun term-sessions--ensure-interactive-attach-supported (&optional location frontend transport)
   "Signal unless interactive attach is supported for LOCATION and FRONTEND.

@@ -329,11 +329,12 @@ if [ $1 = .. ]; then shift; fi; exec \"$@\""
       (term-sessions--mark-buffer name spec t))
     buffer))
 
-(defun term-sessions--open-tramp-process (name command frontend buffer-name &optional spec)
+(defun term-sessions--open-tramp-process (name _command frontend buffer-name &optional spec)
   "Attach to NAME through TRAMP using FRONTEND.
-COMMAND is the optional zmx creation command for missing sessions."
+COMMAND is retained for backend call compatibility but is not passed to the
+attach client; session creation is completed before this function is called."
   (term-sessions-zmx--with-environment
-    (let ((attach-command (term-sessions--attach-command name command t)))
+    (let ((attach-command (term-sessions--attach-command name)))
       (pcase frontend
         ('eat (term-sessions--open-eat name attach-command buffer-name spec))
         ('ebb (term-sessions--open-ebb name attach-command buffer-name spec))
@@ -448,11 +449,14 @@ session to already exist according to zmx in the entry/current directory."
                  (spec (term-sessions-spec-current name command frontend))
                  (transport (term-sessions--ensure-interactive-attach-supported
                              (term-sessions-spec-location spec) frontend)))
-            (unless (or allow-create (term-sessions--active-p name))
-              (user-error "No active zmx session named `%s'" name))
+            (if allow-create
+                (unless (term-sessions--active-p name)
+                  (term-sessions--create-zmx-session name command))
+              (unless (term-sessions--active-p name)
+                (user-error "No active zmx session named `%s'" name)))
             (let* ((buffer-name (term-sessions--buffer-name-for-spec spec))
                    (attach-command (unless (eq transport 'tramp-process)
-                                     (term-sessions--interactive-attach-command name command))))
+                                    (term-sessions--interactive-attach-command name))))
               (pcase transport
                 ('tramp-process
                  (term-sessions--open-tramp-process
