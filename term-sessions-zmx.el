@@ -28,6 +28,17 @@ This variable is connection-local aware."
   :group 'term-sessions
   :type '(choice (const :tag "Unset" nil) string))
 
+(defcustom term-sessions-zmx-create-wrapper nil
+  "Optional command prefix for creating zmx sessions.
+The value is a list of executable and arguments.  It is applied only to
+`zmx create'; interactive attaches continue to start normally.
+For example, use \(\"systemd-run\" \"--user\" \"--scope\" \"--collect\"\)
+to launch the session daemon through systemd.
+This variable is connection-local aware."
+  :group 'term-sessions
+  :type '(choice (const :tag "None" nil)
+                 (repeat string)))
+
 (defcustom term-sessions-zmx-enrich-process-info t
   "When non-nil, enrich `zmx list' rows with live procfs cwd/command info.
 This is best-effort and currently works on Linux hosts with `/proc' and `ps'.
@@ -401,31 +412,39 @@ When REQUIRE-EXISTING is non-nil, complete against active sessions."
                          nil t nil 'term-sessions-name-history)
       (read-string prompt nil 'term-sessions-name-history))))
 
-(defun term-sessions--attach-args (name command)
-  "Return zmx attach arguments for NAME and optional COMMAND."
-  (append (list "attach" name)
+(defun term-sessions--create-args (name command)
+  "Return zmx create arguments for NAME and optional COMMAND."
+  (append (list "create" name)
           (when (and command (not (string-empty-p command)))
             (split-string-and-unquote command))))
 
-(defun term-sessions--login-shell-setup-command ()
-  "Return shell fragment to initialize SHELL from the passwd database."
-  "shell=$(getent passwd \"$(id -un)\" | cut -d: -f7 2>/dev/null); [ -n \"$shell\" ] && SHELL=$shell; export SHELL")
+(defun term-sessions--attach-args (name)
+  "Return zmx attach arguments for NAME."
+  (list "attach" name))
 
-(defun term-sessions--attach-command (name &optional command prefer-login-shell)
-  "Return a shell command that attaches to zmx session NAME.
-When COMMAND is non-nil, it is passed to zmx for session creation if needed.
-When PREFER-LOGIN-SHELL is non-nil and COMMAND is nil, initialize SHELL from
-passwd and ask zmx to create missing sessions with that login shell."
+(defun term-sessions--create-zmx-session (name &optional command)
+  "Create zmx session NAME with optional COMMAND.
+Use `term-sessions-zmx-create-wrapper' as a command prefix.  The wrapper and
+zmx run in `default-directory', including through TRAMP for remote hosts."
   (term-sessions-zmx--with-environment
-    (if (and prefer-login-shell (not (term-sessions--string-or-nil command)))
-        (concat (term-sessions--login-shell-setup-command)
-                " && "
-                (shell-quote-argument term-sessions-zmx-program)
-                " attach "
-                (shell-quote-argument name)
-                " \"$SHELL\" -l")
-      (term-sessions--command-string term-sessions-zmx-program
-                                     (term-sessions--attach-args name command)))))
+    (term-sessions--ensure-zmx)
+    (let* ((args (term-sessions--create-args name command))
+           (wrapper term-sessions-zmx-create-wrapper)
+           (program (if wrapper (car wrapper) term-sessions-zmx-program))
+           (program-args
+            (if wrapper
+                (append (cdr wrapper)
+                        (cons term-sessions-zmx-program args))
+              args)))
+      (apply #'term-sessions--call-process-file program nil program-args))))
+
+(defun term-sessions--attach-command (name)
+  "Return a shell command that attaches to zmx session NAME.
+This intentionally does not pass a creation command; creation is handled
+before opening the interactive frontend."
+  (term-sessions-zmx--with-environment
+    (term-sessions--command-string term-sessions-zmx-program
+                                   (term-sessions--attach-args name))))
 
 (defun term-sessions--format-labels (labels)
   "Return a readable key=value string for the string-keyed alist LABELS."

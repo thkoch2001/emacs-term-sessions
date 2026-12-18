@@ -108,6 +108,23 @@ From a TRAMP directory, the new session is created on that remote host.
 The prefix is connection-local aware and independent of =ZMX_SESSION_PREFIX=.
 Simultaneous clients can still race between checking a name and creating it.
 
+Missing sessions are created explicitly with =zmx create= before the terminal
+frontend runs =zmx attach=.  This keeps the zmx daemon independent of the
+attach process and lets session creation be launched through an external
+process supervisor.
+
+For example, on Linux systems with systemd user sessions:
+
+#+begin_src emacs-lisp
+(setq term-sessions-zmx-create-wrapper
+      '("systemd-run" "--user" "--scope" "--collect"))
+#+end_src
+
+The wrapper is connection-local and applies only to creation.  For remote
+sessions, the wrapper executable must exist on the remote host.  Set
+=term-sessions-default-command= to choose the command used when a missing
+session is created.
+
 * Remote and TRAMP behavior
 
 For TRAMP paths, install/configure =zmx= on the remote host or set =term-sessions-zmx-program= connection-locally.
